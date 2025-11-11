@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>坦克大戰 - 計算機圖學期末專題</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="1200" height="800"></canvas>
+        
+        <!-- UI 覆蓋層 -->
+        <div id="uiOverlay">
+            <!-- 控制說明 -->
+            <div id="controls">
+                <div class="control-section">
+                    <h3>控制說明</h3>
+                    <div class="control-item">A/D: 坦克左右旋轉</div>
+                    <div class="control-item">空白鍵: 發射砲彈</div>
+                    <div class="control-item">P: 切換視角</div>
+                </div>
+            </div>
+            
+            <!-- 視角指示器 -->
+            <div id="viewIndicator">第一人稱</div>
+        </div>
+    </div>
+    
+    <!-- 專題介紹 -->
+    <div id="projectInfo">
+        <h2>坦克大戰 - WebGL 3D遊戲</h2>
+        <p>坦克射擊遊戲</p>
+        <p>目標：射擊不同顏色的球體獲得分數 - 白球(1分)、藍球(5分)、紅球(10分)</p>
+    </div>
+
+    <!-- WebGL 著色器 -->
+    <script id="phong-vertex-shader" type="x-shader/x-vertex">
+        attribute vec3 aPosition;
+        attribute vec3 aNormal;
+        attribute vec2 aTexCoord;
+        
+        uniform mat4 uModelMatrix;
+        uniform mat4 uViewMatrix;
+        uniform mat4 uProjectionMatrix;
+        uniform mat4 uNormalMatrix;
+        uniform mat4 uLightSpaceMatrix;
+        
+        varying vec3 vWorldPosition;
+        varying vec3 vNormal;
+        varying vec2 vTexCoord;
+        varying vec4 vLightSpacePos;
+        
+        void main() {
+            vec4 worldPosition = uModelMatrix * vec4(aPosition, 1.0);
+            vWorldPosition = worldPosition.xyz;
+            vNormal = normalize((uNormalMatrix * vec4(aNormal, 0.0)).xyz);
+            vTexCoord = aTexCoord;
+            vLightSpacePos = uLightSpaceMatrix * worldPosition;
+            
+            gl_Position = uProjectionMatrix * uViewMatrix * worldPosition;
+        }
+    </script>
+    
+    <script id="phong-fragment-shader" type="x-shader/x-fragment">
+        precision mediump float;
+        
+        varying vec3 vWorldPosition;
+        varying vec3 vNormal;
+        varying vec2 vTexCoord;
+        varying vec4 vLightSpacePos;
+        
+        uniform vec3 uLightPosition;
+        uniform vec3 uLightColor;
+        uniform vec3 uCameraPosition;
+        
+        uniform vec3 uAmbientColor;
+        uniform vec3 uDiffuseColor;
+        uniform vec3 uSpecularColor;
+        uniform float uShininess;
+        
+        uniform sampler2D uTexture;
+        uniform sampler2D uShadowMap;
+        uniform samplerCube uEnvironmentMap;
+        uniform bool uUseTexture;
+        uniform bool uUseEnvironmentReflection;
+        uniform float uReflectivity;
+        
+        float calculateShadow(vec4 lightSpacePos) {
+            vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
+            projCoords = projCoords * 0.5 + 0.5;
+            
+            if (projCoords.z > 1.0) return 0.0;
+            
+            float closestDepth = texture2D(uShadowMap, projCoords.xy).r;
+            float currentDepth = projCoords.z;
+            
+            float bias = 0.005;
+            return currentDepth - bias > closestDepth ? 1.0 : 0.0;
+        }
+        
+        void main() {
+            vec3 normal = normalize(vNormal);
+            vec3 lightDir = normalize(uLightPosition - vWorldPosition);
+            vec3 viewDir = normalize(uCameraPosition - vWorldPosition);
+            vec3 reflectDir = reflect(-lightDir, normal);
+            
+            // Ambient
+            vec3 ambient = uAmbientColor;
+            
+            // Diffuse
+            float diff = max(dot(normal, lightDir), 0.0);
+            vec3 diffuse = diff * uLightColor * uDiffuseColor;
+            
+            // Specular
+            float spec = pow(max(dot(viewDir, reflectDir), 0.0), uShininess);
+            vec3 specular = spec * uLightColor * uSpecularColor;
+            
+            // Shadow
+            float shadow = calculateShadow(vLightSpacePos);
+            vec3 phongColor = ambient + (1.0 - shadow) * (diffuse + specular);
+            
+            // 環境反射（動態反射）
+            if (uUseEnvironmentReflection) {
+                vec3 envReflectDir = reflect(-viewDir, normal);
+                vec3 envColor = textureCube(uEnvironmentMap, envReflectDir).rgb;
+                
+                // 混合Phong光照與環境反射
+                phongColor = mix(phongColor, envColor, uReflectivity);
+            }
+            
+            // Texture
+            vec3 color = phongColor;
+            if (uUseTexture) {
+                vec3 texColor = texture2D(uTexture, vTexCoord).rgb;
+                color *= texColor;
+            }
+            
+            gl_FragColor = vec4(color, 1.0);
+        }
+    </script>
+
+    <!-- ✅ JavaScript 模組 - 正確載入順序 -->
+    <!-- 基礎工具 -->r/x-vertex">
+    <script src="js/utils/SystemCheck.js"></script>
+    <script src="js/utils/Utils.js"></script>
+    
+    <!-- WebGL核心 -->
+    <script src="js/webgl/MatrixLib.js"></script>
+    <script src="js/webgl/WebGLCore.js"></script>
+    <script src="js/webgl/ShaderManager.js"></script>
+    <script src="js/webgl/TextureManager.js"></script>
+    <script src="js/webgl/FrameBuffer.js"></script>
+    * vec4(aPosition, 1.0);
+    <!-- 引擎系統 -->盒總是在遠景
+    <script src="js/engine/Camera.js"></script>
+    <script src="js/engine/InputHandler.js"></script>
+    <script src="js/engine/Lighting.js"></script>
+    <script src="js/engine/ShadowRenderer.js"></script>hader/x-fragment">
+    
+    <!-- 遊戲物件 -->
+    <script src="js/game/Tank.js"></script>
+    <script src="js/game/Bullet.js"></script>
+    <script src="js/game/Target.js"></script> 
+    <script src="js/game/CollisionManager.js"></script> void main() {
+
+
+
+
+
+
+
+
+
+
+
+</html></body>    <script src="js/main.js"></script>    <!-- ✅ 主程式（最後載入） -->        <script src="js/ui/UI.js"></script>    <!-- UI系統 -->        <script src="js/game/GameManager.js"></script>    <script src="js/game/Scene.js"></script>    <script src="js/game/MirrorBall.js"></script> <!-- ✅ 確保在main.js之前載入 -->            gl_FragColor = textureCube(uSkybox, vTexCoord);
+        }
+    </script>
+
+    <!-- Bump Mapping著色器 -->
+    <script id="bump-vertex-shader" type="x-shader/x-vertex">
+        attribute vec3 aPosition;
+        attribute vec3 aNormal;
+        attribute vec2 aTexCoord;
+        attribute vec3 aTangent;
+        attribute vec3 aBitangent;
+        
+        uniform mat4 uModelMatrix;
+        uniform mat4 uViewMatrix;
+        uniform mat4 uProjectionMatrix;
+        uniform mat4 uNormalMatrix;
+        
+        varying vec3 vWorldPosition;
+        varying vec2 vTexCoord;
+        varying vec3 vTangentLightPos;
+        varying vec3 vTangentViewPos;
+        varying vec3 vTangentFragPos;
+        
+        uniform vec3 uLightPosition;
+        uniform vec3 uCameraPosition;
+        
+        void main() {
+            vec4 worldPosition = uModelMatrix * vec4(aPosition, 1.0);
+            vWorldPosition = worldPosition.xyz;
+            vTexCoord = aTexCoord;
+            
+            vec3 T = normalize((uNormalMatrix * vec4(aTangent, 0.0)).xyz);
+            vec3 B = normalize((uNormalMatrix * vec4(aBitangent, 0.0)).xyz);
+            vec3 N = normalize((uNormalMatrix * vec4(aNormal, 0.0)).xyz);
+            mat3 TBN = transpose(mat3(T, B, N));
+            
+            vTangentLightPos = TBN * uLightPosition;
+            vTangentViewPos = TBN * uCameraPosition;
+            vTangentFragPos = TBN * vWorldPosition;
+            
+            gl_Position = uProjectionMatrix * uViewMatrix * worldPosition;
+        }
+    </script>
+    
+    <script id="bump-fragment-shader" type="x-shader/x-fragment">
+        precision mediump float;
+        
+        varying vec3 vWorldPosition;
+        varying vec2 vTexCoord;
+        varying vec3 vTangentLightPos;
+        varying vec3 vTangentViewPos;
+        varying vec3 vTangentFragPos;
+        
+        uniform vec3 uLightColor;
+        uniform vec3 uAmbientColor;
+        uniform vec3 uDiffuseColor;
+        uniform vec3 uSpecularColor;
+        uniform float uShininess;
+        
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</html></body>    <script src="js/main.js"></script>    <script src="js/ui/UI.js"></script>    <script src="js/game/GameManager.js"></script>    <script src="js/game/Scene.js"></script>    <script src="js/game/MirrorBall.js"></script>    <script src="js/game/CollisionManager.js"></script>    <script src="js/game/Target.js"></script>    <script src="js/game/Bullet.js"></script>    <script src="js/game/Tank.js"></script>    <script src="js/engine/ShadowRenderer.js"></script>    <script src="js/engine/Lighting.js"></script>    <script src="js/engine/InputHandler.js"></script>    <script src="js/engine/Camera.js"></script>    <script src="js/webgl/FrameBuffer.js"></script>    <script src="js/webgl/TextureManager.js"></script>    <script src="js/webgl/ShaderManager.js"></script>    <script src="js/webgl/WebGLCore.js"></script>    <script src="js/webgl/MatrixLib.js"></script>    <script src="js/utils/Utils.js"></script>    <script src="js/utils/SystemCheck.js"></script>    <!-- JavaScript 模組 -->    </script>        }            gl_FragColor = vec4(color, 1.0);                        }                color *= texColor;                vec3 texColor = texture2D(uTexture, vTexCoord).rgb;            if (uUseTexture) {                        vec3 color = ambient + diffuse + specular;                        vec3 specular = spec * uLightColor * uSpecularColor;            float spec = pow(max(dot(viewDir, reflectDir), 0.0), uShininess);            // Specular                        vec3 diffuse = diff * uLightColor * uDiffuseColor;            float diff = max(dot(normal, lightDir), 0.0);            // Diffuse                        vec3 ambient = uAmbientColor;            // Ambient                        vec3 reflectDir = reflect(-lightDir, normal);            vec3 viewDir = normalize(vTangentViewPos - vTangentFragPos);            vec3 lightDir = normalize(vTangentLightPos - vTangentFragPos);                        }        uniform sampler2D uTexture;
+        uniform sampler2D uNormalMap;
+        uniform bool uUseTexture;
+        uniform bool uUseNormalMap;
+        
+        void main() {
+            vec3 normal = normalize(vec3(0.0, 0.0, 1.0));
+            
+            if (uUseNormalMap) {
+                normal = texture2D(uNormalMap, vTexCoord).rgb;
+                normal = normalize(normal * 2.0 - 1.0);
